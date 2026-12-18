@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     support_smtp_from: str = ""
 
     support_smtp_use_tls: bool = True
+    
+    brevo_api_key: str = ""
+    brevo_from_email: str = ""
+    brevo_from_name: str = "StudyNearby"
+    brevo_reply_to: str = ""
 
     # ---------------------------------
     # PAYMENT CONFIGURATION
