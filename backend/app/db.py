@@ -1,3 +1,5 @@
+import certifi
+
 from pymongo import MongoClient, ASCENDING, DESCENDING
 
 from app.core.config import settings
@@ -7,7 +9,12 @@ from app.core.config import settings
 # DATABASE CONNECTION
 # =========================================
 
-client = MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=5000)
+client = MongoClient(
+    settings.mongodb_uri,
+    tlsCAFile=certifi.where(),
+    serverSelectionTimeoutMS=15000,
+    connectTimeoutMS=15000,
+)
 
 db = client[settings.mongodb_database]
 

@@ -11,7 +11,10 @@ class Settings(BaseSettings):
     # DATABASE CONFIGURATION
     # ---------------------------------
 
-    mongodb_uri: str = "mongodb://localhost:27017"
+    mongodb_uri: str = Field(
+        ...,
+        description="MongoDB Atlas connection URI",
+    )
 
     mongodb_database: str = "studynearby"
 
