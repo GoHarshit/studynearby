@@ -1,0 +1,17 @@
+# Environment files and credentials
+.env
+**/.env
+!**/.env.example
+
+# Python
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+
+# Frontend
+**/node_modules/
+**/dist/
+
+# Private uploaded files
+backend/data/uploads/
