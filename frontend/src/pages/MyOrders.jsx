@@ -10,6 +10,7 @@ import {
   rejectDeal,
   counterOffer,
   checkoutOrder,
+  rateHelper,
 } from "../services/offers";
 import OfferCard from "../components/OfferCard";
 import { money } from "../components/AdCard";
@@ -20,7 +21,9 @@ export default function MyOrders({ user }) {
     [deliveryFiles, setDeliveryFiles] = useState({}),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [tab, setTab] = useState("orders");
+    [tab, setTab] = useState("orders"),
+    [ratingDrafts, setRatingDrafts] = useState({}),
+    [ratingBusyOrderId, setRatingBusyOrderId] = useState("");
   async function load() {
     try {
       const [o, d] = await Promise.all([getOrders(), getDeals()]);
@@ -107,6 +110,30 @@ export default function MyOrders({ user }) {
       setError(errorMessage(e));
     }
   }
+  function updateRatingDraft(orderId, field, value) {
+    setRatingDrafts((current) => ({
+      ...current,
+      [orderId]: { score: "", comment: "", ...current[orderId], [field]: value },
+    }));
+  }
+  async function submitRating(event, order) {
+    event.preventDefault();
+    const draft = ratingDrafts[order.id] || {};
+    setError("");
+    setRatingBusyOrderId(order.id);
+    try {
+      await rateHelper(order.id, {
+        score: Number(draft.score),
+        comment: draft.comment || null,
+      });
+      setNotice("Thank you for rating your helper.");
+      await load();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setRatingBusyOrderId("");
+    }
+  }
   return (
     <main className="container page">
       <span className="eyebrow">WORKSPACE</span>
@@ -156,6 +183,82 @@ export default function MyOrders({ user }) {
               <h3>{o.title || "Assignment order"}</h3>
               <p>{o.scope}</p>
               <h2>{money(o.amount_paise)}</h2>
+              <Link className="btn secondary" to={`/helpers/${o.helper_id}`}>
+                View helper profile
+              </Link>
+              {o.deadline && o.delivered_at && (
+                <p className={o.late_delivery ? "warning" : "success"}>
+                  {o.delay_days > 0
+                    ? `Delivered ${o.delay_days} ${
+                        o.delay_days === 1 ? "day" : "days"
+                      } after the agreed deadline.`
+                    : "Delivered by the agreed deadline."}
+                </p>
+              )}
+              {o.helper_rating ? (
+                <p className="muted">
+                  {user.role === "student" ? "Your rating" : "Student rating"}:{" "}
+                  {o.helper_rating.score}/5
+                  {o.helper_rating.comment
+                    ? ` · ${o.helper_rating.comment}`
+                    : ""}
+                </p>
+              ) : (
+                user.role === "student" &&
+                o.status === "completed" && (
+                  <form
+                    className="form"
+                    onSubmit={(event) => submitRating(event, o)}
+                  >
+                    <label>
+                      Rate quality and timeliness
+                      <select
+                        required
+                        value={ratingDrafts[o.id]?.score || ""}
+                        onChange={(event) =>
+                          updateRatingDraft(o.id, "score", event.target.value)
+                        }
+                      >
+                        <option value="" disabled>
+                          Choose a rating
+                        </option>
+                        {[5, 4, 3, 2, 1].map((score) => (
+                          <option key={score} value={score}>
+                            {score} / 5
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="muted">
+                      Consider the work quality and whether it was delivered by
+                      the agreed deadline.
+                    </p>
+                    <label>
+                      Review (optional)
+                      <textarea
+                        maxLength="1000"
+                        rows="3"
+                        value={ratingDrafts[o.id]?.comment || ""}
+                        onChange={(event) =>
+                          updateRatingDraft(
+                            o.id,
+                            "comment",
+                            event.target.value,
+                          )
+                        }
+                      />
+                    </label>
+                    <button
+                      className="btn"
+                      disabled={ratingBusyOrderId === o.id}
+                    >
+                      {ratingBusyOrderId === o.id
+                        ? "Submitting…"
+                        : "Submit rating"}
+                    </button>
+                  </form>
+                )
+              )}
               <p className="muted">
                 {user.role === "student" ? (
                   <>Payout: {money(o.amount_paise)}</>

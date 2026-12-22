@@ -88,6 +88,10 @@ def ensure_indexes():
     )
 
     db.marketplace_orders.create_index(
+        [("helper_id", ASCENDING), ("helper_rating.created_at", DESCENDING)]
+    )
+
+    db.marketplace_orders.create_index(
         [("provider_order_id", ASCENDING)], unique=True, sparse=True
     )
 

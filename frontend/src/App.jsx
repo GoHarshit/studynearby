@@ -13,6 +13,7 @@ import MyAds from "./pages/MyAds";
 import Messages from "./pages/Messages";
 import MyOrders from "./pages/MyOrders";
 import Profile from "./pages/Profile";
+import HelperProfile from "./pages/HelperProfile";
 import Support from "./pages/Support";
 import AdminPortal from "./pages/AdminPortal";
 
@@ -185,6 +186,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/helpers/:helperId" element={<HelperProfile />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
       <footer className="footer">

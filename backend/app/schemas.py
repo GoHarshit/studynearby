@@ -85,3 +85,5 @@ class ProfileResponse(BaseModel):
     bio: str | None = None
     skills: str | None = None
     hourly_rate: int | None = None
+    rating_average: float | None = None
+    rating_count: int = 0

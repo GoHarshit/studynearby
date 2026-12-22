@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import api, { errorMessage } from "../api";
 export default function Profile({ user, onLogout }) {
   const [profile, setProfile] = useState({
       bio: "",
       skills: "",
       hourly_rate: "",
+      rating_average: null,
+      rating_count: 0,
     }),
     [payoutStatus, setPayoutStatus] = useState({ status: "loading" }),
     [payoutForm, setPayoutForm] = useState({
@@ -26,6 +29,8 @@ export default function Profile({ user, onLogout }) {
           bio: data.bio || "",
           skills: data.skills || "",
           hourly_rate: data.hourly_rate ?? "",
+          rating_average: data.rating_average ?? null,
+          rating_count: data.rating_count || 0,
         }),
       )
       .catch((e) => {
@@ -148,6 +153,28 @@ export default function Profile({ user, onLogout }) {
         {message && <p className="success">{message}</p>}
         <button className="btn">Save profile</button>
       </form>
+      {user.role === "helper" && (
+        <section className="panel">
+          <h2>Student ratings</h2>
+          {profile.rating_count ? (
+            <>
+              <p>
+                <strong>{profile.rating_average} / 5</strong> average from{" "}
+                {profile.rating_count} completed{" "}
+                {profile.rating_count === 1 ? "project" : "projects"}.
+              </p>
+              <Link className="btn secondary" to={`/helpers/${user.id}`}>
+                View public profile and reviews
+              </Link>
+            </>
+          ) : (
+            <p className="muted">
+              Your project ratings will appear here after students review
+              completed work.
+            </p>
+          )}
+        </section>
+      )}
       {user.role === "helper" && (
         <section className="panel form">
           <h2>Helper payout setup</h2>

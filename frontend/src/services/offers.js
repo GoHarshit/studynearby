@@ -23,6 +23,10 @@ export const rejectDeal = (id) =>
   api.post(`/marketplace/deals/${id}/reject`).then((r) => r.data);
 export const getOrders = () =>
   api.get("/marketplace/orders").then((r) => r.data);
+export const rateHelper = (orderId, payload) =>
+  api
+    .post(`/marketplace/orders/${orderId}/rating`, payload)
+    .then((r) => r.data);
 export const markDelivered = (id, formData) =>
   api.post(`/marketplace/orders/${id}/deliver`, formData).then((r) => r.data);
 export const confirmCompletion = (id) =>

@@ -12,6 +12,7 @@ from app.db import get_db
 from app.dependencies import get_current_user
 
 from app.models.deal import DealCreate, DealCounter, create_deal_document
+from app.models.helper_rating import HelperRatingCreate
 
 from app.core.config import settings
 from app.payments.provider import get_provider
@@ -121,10 +122,19 @@ def require_helper_payout_onboarding(user, db):
     require_helper_payout_active(user, db)
 
 
+def delivery_delay_days(order):
+    deadline = order.get("deadline")
+    delivered_at = order.get("delivered_at")
+    if not deadline or not delivered_at:
+        return None
+    return max(0, (delivered_at.date() - deadline.date()).days)
+
+
 def order_view(order):
     if not order:
         return None
 
+    delay_days = delivery_delay_days(order)
     return {
         "id": str(order["_id"]),
         "ad_id": order["ad_id"],
@@ -138,6 +148,12 @@ def order_view(order):
         "status": order["status"],
         "payment_status": order["payment_status"],
         "payout_status": order["payout_status"],
+        "deadline": order.get("deadline"),
+        "delivered_at": order.get("delivered_at"),
+        "completed_at": order.get("completed_at"),
+        "delay_days": delay_days,
+        "late_delivery": (delay_days or 0) > 0,
+        "helper_rating": order.get("helper_rating"),
         "dispute_status": order.get("dispute_status"),
         "delivery_attachment": (
             {
@@ -196,6 +212,7 @@ def accept_mock_offer(deal, conversation, user, db):
         "amount_paise": amount,
         "commission_paise": commission,
         "helper_payout_paise": payout,
+        "deadline": deal.get("deadline"),
         "status": "awaiting_payment",
         "payment_status": "created",
         "payout_status": "not_ready",
@@ -304,9 +321,10 @@ async def create_offer(
             status_code=409, detail="Advertisement is no longer accepting offers"
         )
 
-    # Check advertised budget.
+    # The student's maximum guides their own offers, not helper proposals.
     if (
-        ad.get("budget_max_paise") is not None
+        user["id"] != conversation["helper_id"]
+        and ad.get("budget_max_paise") is not None
         and payload.amount_paise > ad["budget_max_paise"]
     ):
         raise HTTPException(
@@ -399,9 +417,10 @@ async def counter_offer(
             status_code=409, detail="Advertisement is no longer available"
         )
 
-    # Counter-offer must also respect advertised maximum.
+    # The student's maximum guides their own counteroffers, not helper proposals.
     if (
-        ad.get("budget_max_paise") is not None
+        user["id"] != conversation["helper_id"]
+        and ad.get("budget_max_paise") is not None
         and payload.amount_paise > ad["budget_max_paise"]
     ):
         raise HTTPException(
@@ -617,6 +636,7 @@ def accept_deal(deal_id: str, user=Depends(get_current_user), db=Depends(get_db)
             "amount_paise": amount,
             "commission_paise": commission,
             "helper_payout_paise": payout,
+            "deadline": deal.get("deadline"),
             "status": "awaiting_payment",
             "payment_status": "created",
             "payout_status": "not_ready",
@@ -1028,3 +1048,51 @@ def confirm_completion(
     updated = db.marketplace_orders.find_one({"_id": order_id})
 
     return order_view(updated)
+
+
+@router.post("/orders/{order_id}/rating", status_code=201)
+def rate_helper(
+    order_id: str,
+    payload: HelperRatingCreate,
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    if user["role"] != "student":
+        raise HTTPException(status_code=403, detail="Only students can rate helpers")
+
+    order = db.marketplace_orders.find_one(
+        {"_id": order_id, "student_id": user["id"]}
+    )
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order["status"] != "completed":
+        raise HTTPException(
+            status_code=409, detail="You can rate the helper after project completion"
+        )
+    if order.get("helper_rating"):
+        raise HTTPException(status_code=409, detail="This project has already been rated")
+
+    now = datetime.now(timezone.utc)
+    delay_days = delivery_delay_days(order)
+    rating = {
+        "score": payload.score,
+        "comment": payload.comment,
+        "created_at": now,
+        "late_delivery": (delay_days or 0) > 0,
+        "delay_days": delay_days,
+    }
+    result = db.marketplace_orders.update_one(
+        {
+            "_id": order_id,
+            "student_id": user["id"],
+            "status": "completed",
+            "helper_rating": {"$exists": False},
+        },
+        {"$set": {"helper_rating": rating, "updated_at": now}},
+    )
+    if result.modified_count != 1:
+        raise HTTPException(
+            status_code=409, detail="This project has already been rated"
+        )
+
+    return {"message": "Helper rating submitted", "rating": rating}

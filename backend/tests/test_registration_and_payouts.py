@@ -1,7 +1,9 @@
+import asyncio
 import re
 import unittest
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -14,6 +16,7 @@ from app.models.support import SupportTicketCreate
 from app.payments.provider import RazorpayProvider
 from app.routers import admin as admin_router
 from app.routers import auth, marketplace, payments, payout_onboarding, support
+from app.routers import profiles as profiles_router
 from app.schemas import (
     EmailOtpRequest,
     EmailOtpVerifyRequest,
@@ -63,6 +66,9 @@ class FakeCollection:
         return next(
             (doc for doc in self.documents if self._matches(doc, query)), None
         )
+
+    def find(self, query):
+        return [doc for doc in self.documents if self._matches(doc, query)]
 
     def insert_one(self, document):
         document = dict(document)
@@ -232,6 +238,234 @@ class RegistrationTests(unittest.TestCase):
 
 
 class PayoutTests(unittest.TestCase):
+    def test_helper_can_send_offer_above_student_budget(self):
+        db = FakeDatabase()
+        conversation_id = ObjectId()
+        ad_id = ObjectId()
+        conversation = {
+            "_id": conversation_id,
+            "status": "active",
+            "ad_id": str(ad_id),
+            "student_id": "student-1",
+            "helper_id": "helper-1",
+        }
+        db.assignment_ads.insert_one(
+            {"_id": ad_id, "status": "open", "budget_max_paise": 40_000}
+        )
+
+        with (
+            patch.object(
+                marketplace, "get_conversation_or_404", return_value=conversation
+            ),
+            patch.object(marketplace, "require_helper_payout_onboarding"),
+            patch.object(
+                marketplace,
+                "create_notification",
+                return_value={"id": "notification-1"},
+            ),
+            patch.object(marketplace.manager, "broadcast", new_callable=AsyncMock),
+            patch.object(marketplace.manager, "send_to_user", new_callable=AsyncMock),
+        ):
+            result = asyncio.run(
+                marketplace.create_offer(
+                    str(conversation_id),
+                    marketplace.DealCreate(
+                        amount_paise=50_000, scope="Complete assignment work"
+                    ),
+                    {"id": "helper-1", "role": "helper", "full_name": "Helper"},
+                    db,
+                )
+            )
+
+        self.assertEqual(result["deal"]["amount_paise"], 50_000)
+
+    def test_helper_can_counter_above_student_budget(self):
+        db = FakeDatabase()
+        conversation_id = ObjectId()
+        ad_id = ObjectId()
+        deal_id = ObjectId()
+        conversation = {
+            "_id": conversation_id,
+            "status": "active",
+            "ad_id": str(ad_id),
+            "student_id": "student-1",
+            "helper_id": "helper-1",
+        }
+        db.deals.insert_one(
+            {
+                "_id": deal_id,
+                "status": "pending",
+                "sender_id": "student-1",
+                "receiver_id": "helper-1",
+                "conversation_id": str(conversation_id),
+                "ad_id": str(ad_id),
+            }
+        )
+        db.assignment_ads.insert_one(
+            {"_id": ad_id, "status": "open", "budget_max_paise": 40_000}
+        )
+
+        with (
+            patch.object(
+                marketplace, "get_conversation_or_404", return_value=conversation
+            ),
+            patch.object(marketplace, "require_helper_payout_onboarding"),
+            patch.object(
+                marketplace,
+                "create_notification",
+                return_value={"id": "notification-1"},
+            ),
+            patch.object(marketplace.manager, "broadcast", new_callable=AsyncMock),
+            patch.object(marketplace.manager, "send_to_user", new_callable=AsyncMock),
+        ):
+            result = asyncio.run(
+                marketplace.counter_offer(
+                    str(deal_id),
+                    marketplace.DealCounter(
+                        amount_paise=50_000, scope="Complete assignment work"
+                    ),
+                    {"id": "helper-1", "role": "helper", "full_name": "Helper"},
+                    db,
+                )
+            )
+
+        self.assertEqual(result["deal"]["amount_paise"], 50_000)
+
+    def test_student_cannot_send_offer_above_selected_budget(self):
+        db = FakeDatabase()
+        conversation_id = ObjectId()
+        ad_id = ObjectId()
+        conversation = {
+            "_id": conversation_id,
+            "status": "active",
+            "ad_id": str(ad_id),
+            "student_id": "student-1",
+            "helper_id": "helper-1",
+        }
+        db.assignment_ads.insert_one(
+            {"_id": ad_id, "status": "open", "budget_max_paise": 40_000}
+        )
+
+        with (
+            patch.object(
+                marketplace, "get_conversation_or_404", return_value=conversation
+            ),
+            patch.object(marketplace, "require_helper_payout_onboarding"),
+        ):
+            with self.assertRaises(HTTPException) as failure:
+                asyncio.run(
+                    marketplace.create_offer(
+                        str(conversation_id),
+                        marketplace.DealCreate(
+                            amount_paise=50_000, scope="Complete assignment work"
+                        ),
+                        {"id": "student-1", "role": "student", "full_name": "Student"},
+                        db,
+                    )
+                )
+
+        self.assertEqual(failure.exception.status_code, 400)
+
+    def test_student_can_rate_completed_project_once_and_lateness_is_recorded(self):
+        db = FakeDatabase()
+        order_id = "order-1"
+        deadline = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        db.marketplace_orders.insert_one(
+            {
+                "_id": order_id,
+                "student_id": "student-1",
+                "helper_id": "helper-1",
+                "status": "completed",
+                "deadline": deadline,
+                "delivered_at": deadline + timedelta(days=2),
+            }
+        )
+        student = {"id": "student-1", "role": "student"}
+        payload = marketplace.HelperRatingCreate(
+            score=2, comment="Work was late and needed improvement."
+        )
+
+        result = marketplace.rate_helper(order_id, payload, student, db)
+
+        self.assertEqual(result["rating"]["score"], 2)
+        self.assertTrue(result["rating"]["late_delivery"])
+        self.assertEqual(result["rating"]["delay_days"], 2)
+        self.assertEqual(
+            db.marketplace_orders.find_one({"_id": order_id})["helper_rating"][
+                "comment"
+            ],
+            "Work was late and needed improvement.",
+        )
+        with self.assertRaises(HTTPException) as duplicate:
+            marketplace.rate_helper(order_id, payload, student, db)
+        self.assertEqual(duplicate.exception.status_code, 409)
+
+    def test_student_cannot_rate_before_project_completion(self):
+        db = FakeDatabase()
+        db.marketplace_orders.insert_one(
+            {
+                "_id": "order-1",
+                "student_id": "student-1",
+                "helper_id": "helper-1",
+                "status": "submitted",
+            }
+        )
+
+        with self.assertRaises(HTTPException) as incomplete:
+            marketplace.rate_helper(
+                "order-1",
+                marketplace.HelperRatingCreate(score=5),
+                {"id": "student-1", "role": "student"},
+                db,
+            )
+
+        self.assertEqual(incomplete.exception.status_code, 409)
+
+    def test_public_helper_profile_shows_average_and_recent_reviews(self):
+        db = FakeDatabase()
+        helper_id = ObjectId()
+        db.users.insert_one(
+            {
+                "_id": helper_id,
+                "full_name": "Test Helper",
+                "role": "helper",
+                "city": "Delhi",
+                "is_active": True,
+            }
+        )
+        db.profiles.insert_one(
+            {"user_id": str(helper_id), "bio": "Experienced tutor"}
+        )
+        db.marketplace_orders.insert_one(
+            {
+                "helper_id": str(helper_id),
+                "helper_rating": {
+                    "score": 5,
+                    "comment": "Excellent work",
+                    "created_at": datetime(2026, 12, 2, tzinfo=timezone.utc),
+                    "late_delivery": False,
+                },
+            }
+        )
+        db.marketplace_orders.insert_one(
+            {
+                "helper_id": str(helper_id),
+                "helper_rating": {
+                    "score": 3,
+                    "comment": "Could improve",
+                    "created_at": datetime(2026, 12, 1, tzinfo=timezone.utc),
+                    "late_delivery": True,
+                },
+            }
+        )
+
+        profile = profiles_router.get_helper_profile(str(helper_id), db)
+
+        self.assertEqual(profile["rating_average"], 4)
+        self.assertEqual(profile["rating_count"], 2)
+        self.assertEqual(profile["reviews"][0]["comment"], "Excellent work")
+        self.assertTrue(profile["reviews"][1]["late_delivery"])
+
     def test_mock_mode_allows_contact_and_offers_without_route_setup(self):
         with patch.object(payout_onboarding.settings, "payment_provider", "mock"):
             result = payout_onboarding.payout_onboarding_status(
