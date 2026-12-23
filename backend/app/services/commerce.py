@@ -265,7 +265,14 @@ def record_payment_captured(
                     ),
                     "paid_at": now,
                     "updated_at": now,
-                }
+                },
+                "$push": {
+                    "progress_history": {
+                        "stage": "payment_received",
+                        "actor_role": "system",
+                        "created_at": now,
+                    }
+                },
             },
         )
 

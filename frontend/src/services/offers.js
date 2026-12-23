@@ -29,6 +29,10 @@ export const rateHelper = (orderId, payload) =>
     .then((r) => r.data);
 export const markDelivered = (id, formData) =>
   api.post(`/marketplace/orders/${id}/deliver`, formData).then((r) => r.data);
+export const startOrderWork = (id) =>
+  api.post(`/marketplace/orders/${id}/start`).then((r) => r.data);
+export const addOrderProgress = (id, note) =>
+  api.post(`/marketplace/orders/${id}/progress`, { note }).then((r) => r.data);
 export const confirmCompletion = (id) =>
   api.post(`/marketplace/orders/${id}/confirm`).then((r) => r.data);
 

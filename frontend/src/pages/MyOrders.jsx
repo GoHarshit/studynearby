@@ -4,6 +4,8 @@ import { errorMessage } from "../api";
 import {
   getOrders,
   markDelivered,
+  startOrderWork,
+  addOrderProgress,
   confirmCompletion,
   getDeals,
   acceptDeal,
@@ -15,6 +17,15 @@ import {
 import OfferCard from "../components/OfferCard";
 import { money } from "../components/AdCard";
 import PrivateAttachment from "../components/PrivateAttachment";
+
+const ORDER_PROGRESS_STAGES = [
+  ["request_accepted", "Request accepted"],
+  ["work_started", "Work started"],
+  ["work_submitted", "Work submitted"],
+  ["student_confirmed", "Student confirmation"],
+  ["completed", "Completed"],
+];
+
 export default function MyOrders({ user }) {
   const [orders, setOrders] = useState([]),
     [deals, setDeals] = useState([]),
@@ -23,7 +34,8 @@ export default function MyOrders({ user }) {
     [notice, setNotice] = useState(""),
     [tab, setTab] = useState("orders"),
     [ratingDrafts, setRatingDrafts] = useState({}),
-    [ratingBusyOrderId, setRatingBusyOrderId] = useState("");
+    [ratingBusyOrderId, setRatingBusyOrderId] = useState(""),
+    [progressDrafts, setProgressDrafts] = useState({});
   async function load() {
     try {
       const [o, d] = await Promise.all([getOrders(), getDeals()]);
@@ -134,6 +146,20 @@ export default function MyOrders({ user }) {
       setRatingBusyOrderId("");
     }
   }
+  async function submitProgress(event, order) {
+    event.preventDefault();
+    const note = (progressDrafts[order.id] || "").trim();
+    if (!note) return;
+    setError("");
+    try {
+      await addOrderProgress(order.id, note);
+      setProgressDrafts((current) => ({ ...current, [order.id]: "" }));
+      setNotice("Progress update shared with the student.");
+      await load();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
   return (
     <main className="container page">
       <span className="eyebrow">WORKSPACE</span>
@@ -183,6 +209,64 @@ export default function MyOrders({ user }) {
               <h3>{o.title || "Assignment order"}</h3>
               <p>{o.scope}</p>
               <h2>{money(o.amount_paise)}</h2>
+              <section className="order-progress" aria-label="Order progress">
+                <h3>Order progress</h3>
+                <ol className="progress-steps">
+                  {ORDER_PROGRESS_STAGES.map(([stage, label]) => {
+                    const event = o.progress_history?.find(
+                      (item) => item.stage === stage,
+                    );
+                    return (
+                      <li
+                        className={`progress-step ${event ? "complete" : ""}`}
+                        key={stage}
+                      >
+                        <span className="progress-marker" aria-hidden="true" />
+                        <span className="progress-label">{label}</span>
+                        {event?.created_at ? (
+                          <time dateTime={event.created_at}>
+                            {new Date(event.created_at).toLocaleString()}
+                          </time>
+                        ) : event?.note ? (
+                          <small>{event.note}</small>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ol>
+                {o.progress_history?.some(
+                  (event) => event.stage === "payment_received",
+                ) && (
+                  <p className="progress-payment">
+                    Payment received
+                    {o.progress_history.find(
+                      (event) => event.stage === "payment_received",
+                    )?.created_at
+                      ? ` · ${new Date(
+                          o.progress_history.find(
+                            (event) => event.stage === "payment_received",
+                          ).created_at,
+                        ).toLocaleString()}`
+                      : ""}
+                  </p>
+                )}
+                {o.progress_history
+                  ?.filter((event) => event.stage === "progress_update")
+                  .map((event, index) => (
+                    <article
+                      className="progress-update"
+                      key={`${event.created_at}-${index}`}
+                    >
+                      <strong>Progress update</strong>
+                      <p>{event.note}</p>
+                      {event.created_at && (
+                        <time dateTime={event.created_at}>
+                          {new Date(event.created_at).toLocaleString()}
+                        </time>
+                      )}
+                    </article>
+                  ))}
+              </section>
               <Link className="btn secondary" to={`/helpers/${o.helper_id}`}>
                 View helper profile
               </Link>
@@ -290,6 +374,39 @@ export default function MyOrders({ user }) {
                 </p>
               )}
               <div className="order-actions">
+                {user.role === "helper" &&
+                  o.status === "paid" &&
+                  ["captured", "paid"].includes(o.payment_status) && (
+                    <button
+                      className="btn"
+                      onClick={() => act(startOrderWork, o.id)}
+                    >
+                      Start work
+                    </button>
+                  )}
+                {user.role === "helper" && o.status === "in_progress" && (
+                  <form
+                    className="progress-form"
+                    onSubmit={(event) => submitProgress(event, o)}
+                  >
+                    <label>
+                      Share a progress update
+                      <textarea
+                        rows="2"
+                        maxLength="1000"
+                        required
+                        value={progressDrafts[o.id] || ""}
+                        onChange={(event) =>
+                          setProgressDrafts((current) => ({
+                            ...current,
+                            [o.id]: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                    <button className="btn secondary">Post update</button>
+                  </form>
+                )}
                 {user.role === "student" &&
                   o.status === "awaiting_payment" &&
                   o.payment_status !== "captured" && (

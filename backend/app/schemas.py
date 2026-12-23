@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl, field_validator
 
 Role = Literal["student", "helper"]
 
@@ -75,15 +75,47 @@ class TokenResponse(BaseModel):
     user: UserResponse
 
 
+class ProfilePortfolioItem(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    url: HttpUrl
+    description: str | None = Field(default=None, max_length=500)
+
+    @field_validator("title")
+    @classmethod
+    def strip_title(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Portfolio item title cannot be blank")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def strip_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
 class ProfileUpdate(BaseModel):
     bio: str | None = Field(default=None, max_length=1000)
     skills: str | None = Field(default=None, max_length=500)
+    experience: str | None = Field(default=None, max_length=1000)
+    availability: Literal[
+        "available_now", "available_this_week", "unavailable"
+    ] | None = None
+    portfolio: list[ProfilePortfolioItem] | None = Field(default=None, max_length=10)
     hourly_rate: int | None = Field(default=None, ge=0, le=100000)
 
 
 class ProfileResponse(BaseModel):
     bio: str | None = None
     skills: str | None = None
+    experience: str | None = None
+    availability: Literal[
+        "available_now", "available_this_week", "unavailable"
+    ] | None = None
+    portfolio: list[ProfilePortfolioItem] = Field(default_factory=list)
     hourly_rate: int | None = None
     rating_average: float | None = None
     rating_count: int = 0

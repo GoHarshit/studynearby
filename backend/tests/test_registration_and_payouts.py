@@ -21,6 +21,7 @@ from app.schemas import (
     EmailOtpRequest,
     EmailOtpVerifyRequest,
     PayoutOnboardingRequest,
+    ProfileUpdate,
     RegisterRequest,
 )
 from app.services import commerce
@@ -98,6 +99,11 @@ class FakeCollection:
             document.pop(key, None)
         for key, amount in update.get("$inc", {}).items():
             document[key] = document.get(key, 0) + amount
+        for key, value in update.get("$push", {}).items():
+            if isinstance(value, dict) and "$each" in value:
+                document.setdefault(key, []).extend(value["$each"])
+            else:
+                document.setdefault(key, []).append(value)
         return SimpleNamespace(modified_count=1)
 
     def update_many(self, query, update):
@@ -139,9 +145,51 @@ class FakeDatabase:
         self.payment_records = FakeCollection()
         self.ledger_entries = FakeCollection()
         self.messages = FakeCollection()
+        self.notifications = FakeCollection()
 
 
 class RegistrationTests(unittest.TestCase):
+    def test_helper_profile_saves_and_exposes_experience_availability_and_portfolio(self):
+        db = FakeDatabase()
+        helper_id = str(ObjectId())
+        db.users.insert_one(
+            {
+                "_id": ObjectId(helper_id),
+                "full_name": "Test Helper",
+                "role": "helper",
+                "city": "Delhi",
+                "is_active": True,
+            }
+        )
+        payload = ProfileUpdate(
+            bio="Math tutor",
+            skills="Algebra",
+            experience="Five years of tutoring experience.",
+            availability="available_this_week",
+            portfolio=[
+                {
+                    "title": "Sample lesson",
+                    "url": "https://example.com/lesson",
+                    "description": "A public example.",
+                }
+            ],
+        )
+
+        updated = profiles_router.update_my_profile(
+            payload, {"id": helper_id, "role": "helper"}, db
+        )
+        public = profiles_router.get_helper_profile(helper_id, db)
+
+        self.assertEqual(updated["availability"], "available_this_week")
+        self.assertEqual(updated["experience"], "Five years of tutoring experience.")
+        self.assertEqual(public["portfolio"][0]["title"], "Sample lesson")
+
+    def test_profile_portfolio_rejects_non_web_urls(self):
+        with self.assertRaises(ValueError):
+            ProfileUpdate(
+                portfolio=[{"title": "Example", "url": "javascript:alert(1)"}]
+            )
+
     def test_missing_smtp_configuration_does_not_consume_otp_rate_limit(self):
         db = FakeDatabase()
         with patch.object(
@@ -691,6 +739,9 @@ class PayoutTests(unittest.TestCase):
         self.assertEqual(order["payout_status"], "held")
         self.assertEqual(order["commission_paise"], 3_000)
         self.assertEqual(order["helper_payout_paise"], 27_000)
+        self.assertEqual(
+            order["progress_history"][-1]["stage"], "payment_received"
+        )
         self.assertEqual(len(db.payment_records.documents), 1)
         self.assertEqual(len(db.ledger_entries.documents), 3)
 
@@ -824,6 +875,99 @@ class PayoutTests(unittest.TestCase):
             result["delivery_attachment"]["filename"], "completed-work.pdf"
         )
         self.assertEqual(result["delivery_attachment"]["size"], 128)
+        self.assertEqual(
+            result["progress_history"][-1]["stage"], "work_submitted"
+        )
+
+    def test_helper_can_start_paid_order_and_post_progress_update(self):
+        db = FakeDatabase()
+        db.marketplace_orders.insert_one(
+            {
+                "_id": "order-1",
+                "ad_id": "ad-1",
+                "deal_id": "deal-1",
+                "conversation_id": "conversation-1",
+                "student_id": "student-1",
+                "helper_id": "helper-1",
+                "amount_paise": 30_000,
+                "commission_paise": 3_000,
+                "helper_payout_paise": 27_000,
+                "status": "paid",
+                "payment_status": "captured",
+                "payout_status": "held",
+                "created_at": datetime.now(timezone.utc),
+            }
+        )
+        helper = {"id": "helper-1", "role": "helper"}
+
+        started = marketplace.start_order_work("order-1", helper, db)
+        updated = marketplace.add_order_progress(
+            "order-1",
+            marketplace.OrderProgressCreate(note="Draft outline is ready."),
+            helper,
+            db,
+        )
+
+        self.assertEqual(started["status"], "in_progress")
+        self.assertEqual(
+            updated["progress_history"][-1]["stage"], "progress_update"
+        )
+        self.assertEqual(
+            updated["progress_history"][-1]["note"], "Draft outline is ready."
+        )
+        self.assertEqual(len(db.notifications.documents), 2)
+
+    def test_order_progress_updates_require_started_order(self):
+        db = FakeDatabase()
+        db.marketplace_orders.insert_one(
+            {
+                "_id": "order-1",
+                "helper_id": "helper-1",
+                "status": "paid",
+                "payment_status": "captured",
+            }
+        )
+
+        with self.assertRaises(HTTPException) as blocked:
+            marketplace.add_order_progress(
+                "order-1",
+                marketplace.OrderProgressCreate(note="Work is underway."),
+                {"id": "helper-1", "role": "helper"},
+                db,
+            )
+
+        self.assertEqual(blocked.exception.status_code, 409)
+
+    def test_student_confirmation_completes_order_and_records_progress(self):
+        db = FakeDatabase()
+        db.marketplace_orders.insert_one(
+            {
+                "_id": "order-1",
+                "ad_id": "ad-1",
+                "deal_id": "deal-1",
+                "conversation_id": "conversation-1",
+                "student_id": "student-1",
+                "helper_id": "helper-1",
+                "amount_paise": 30_000,
+                "commission_paise": 3_000,
+                "helper_payout_paise": 27_000,
+                "status": "submitted",
+                "payment_status": "captured",
+                "payout_status": "held",
+                "created_at": datetime.now(timezone.utc),
+            }
+        )
+
+        with patch.object(marketplace.settings, "payment_provider", "mock"):
+            result = marketplace.confirm_completion(
+                "order-1", {"id": "student-1", "role": "student"}, db
+            )
+
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(
+            [event["stage"] for event in result["progress_history"][-2:]],
+            ["student_confirmed", "completed"],
+        )
 
     def test_release_transfer_is_confirmed_and_idempotent(self):
         provider = RazorpayProvider.__new__(RazorpayProvider)

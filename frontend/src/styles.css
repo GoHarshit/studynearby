@@ -523,6 +523,10 @@ textarea {
 .chat-heading {
   padding: 18px 22px;
   border-bottom: 1px solid #edf0ed;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .chat-heading h2 {
   font: 700 18px Manrope;
@@ -649,6 +653,141 @@ textarea {
 .profile-summary h2 {
   margin: 0;
 }
+.portfolio-editor {
+  display: grid;
+  gap: 14px;
+}
+.portfolio-item {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #e8ece8;
+  border-radius: 10px;
+}
+.portfolio-item legend {
+  padding: 0 6px;
+  color: #5c6963;
+  font-size: 13px;
+  font-weight: 700;
+}
+.portfolio-list {
+  display: grid;
+  gap: 12px;
+}
+.portfolio-card {
+  padding: 16px;
+  border: 1px solid #e8ece8;
+  border-radius: 10px;
+}
+.portfolio-card h3 {
+  margin: 0;
+}
+.portfolio-card a {
+  color: #247454;
+  overflow-wrap: anywhere;
+}
+.helper-offer-profile {
+  margin: 14px 0;
+  padding: 12px;
+  border-radius: 9px;
+  background: #f3f7f3;
+  font-size: 13px;
+}
+.helper-offer-profile p {
+  margin: 0 0 6px;
+}
+.helper-offer-profile a {
+  color: #247454;
+  font-weight: 700;
+}
+.order-progress {
+  margin: 20px 0;
+  padding: 18px;
+  border: 1px solid #e8ece8;
+  border-radius: 12px;
+  background: #fbfcfa;
+}
+.order-progress h3 {
+  margin: 0 0 14px;
+  font: 700 16px Manrope, sans-serif;
+}
+.progress-steps {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.progress-step {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-height: 48px;
+  padding: 0 0 14px 26px;
+  color: #87928b;
+}
+.progress-step:not(:last-child)::before {
+  position: absolute;
+  top: 10px;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  background: #dce4de;
+  content: "";
+}
+.progress-step.complete {
+  color: #246c50;
+}
+.progress-marker {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #c5d0c8;
+  border-radius: 50%;
+  background: #fff;
+}
+.progress-step.complete .progress-marker {
+  border-color: #1c7658;
+  background: #1c7658;
+}
+.progress-label {
+  font-size: 14px;
+  font-weight: 700;
+}
+.progress-step time,
+.progress-step small,
+.progress-update time {
+  color: #78857f;
+  font-size: 12px;
+}
+.progress-payment {
+  margin: 0 0 12px 26px;
+  color: #53665b;
+  font-size: 13px;
+}
+.progress-update {
+  margin: 10px 0 0 26px;
+  padding: 12px;
+  border-left: 3px solid #d5e5d9;
+  background: #fff;
+}
+.progress-update p {
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.progress-form {
+  display: grid;
+  flex-basis: 100%;
+  gap: 8px;
+  max-width: 560px;
+}
+.progress-form textarea {
+  width: 100%;
+}
 .logout {
   margin-top: 18px;
 }
@@ -760,6 +899,11 @@ textarea {
   }
   .chat-messages {
     padding: 13px;
+  }
+  .chat-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 15px;
   }
   .bubble {
     max-width: 90%;

@@ -308,6 +308,14 @@ export default function ChatWindow({
             {connected ? "Live connection" : "Connecting…"}
           </small>
         </div>
+        {user?.role === "student" && conversation?.helper_id && (
+          <Link
+            className="btn secondary small"
+            to={`/helpers/${conversation.helper_id}`}
+          >
+            View helper profile
+          </Link>
+        )}
       </div>
       <section className="deal-panel panel">
         <div className="section-head">

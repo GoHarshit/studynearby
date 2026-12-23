@@ -13,6 +13,7 @@ from app.dependencies import get_current_user
 
 from app.models.deal import DealCreate, DealCounter, create_deal_document
 from app.models.helper_rating import HelperRatingCreate
+from app.models.order_progress import OrderProgressCreate
 
 from app.core.config import settings
 from app.payments.provider import get_provider
@@ -130,6 +131,64 @@ def delivery_delay_days(order):
     return max(0, (delivered_at.date() - deadline.date()).days)
 
 
+def progress_event(stage, actor_role, created_at, note=None):
+    event = {
+        "stage": stage,
+        "actor_role": actor_role,
+        "created_at": created_at,
+    }
+    if note:
+        event["note"] = note
+    return event
+
+
+def order_progress_history(order):
+    history = order.get("progress_history")
+    if history is not None:
+        return history
+
+    history = [
+        progress_event("request_accepted", "system", order.get("created_at"))
+    ]
+    if order.get("payment_status") in ("captured", "paid"):
+        history.append(
+            progress_event("payment_received", "system", order.get("paid_at"))
+        )
+
+    status = order.get("status")
+    if status in ("in_progress", "submitted", "delivered", "completed"):
+        history.append(
+            progress_event(
+                "work_started",
+                "helper",
+                order.get("started_at"),
+                "Recorded before progress tracking was introduced."
+                if not order.get("started_at")
+                else None,
+            )
+        )
+    if status in ("submitted", "delivered", "completed"):
+        history.append(
+            progress_event(
+                "work_submitted",
+                "helper",
+                order.get("delivered_at"),
+            )
+        )
+    if status == "completed":
+        history.append(
+            progress_event(
+                "student_confirmed",
+                "student",
+                order.get("completed_at"),
+            )
+        )
+        history.append(
+            progress_event("completed", "system", order.get("completed_at"))
+        )
+    return history
+
+
 def order_view(order):
     if not order:
         return None
@@ -155,6 +214,7 @@ def order_view(order):
         "late_delivery": (delay_days or 0) > 0,
         "helper_rating": order.get("helper_rating"),
         "dispute_status": order.get("dispute_status"),
+        "progress_history": order_progress_history(order),
         "delivery_attachment": (
             {
                 "filename": order["delivery_attachment"]["filename"],
@@ -216,6 +276,9 @@ def accept_mock_offer(deal, conversation, user, db):
         "status": "awaiting_payment",
         "payment_status": "created",
         "payout_status": "not_ready",
+        "progress_history": [
+            progress_event("request_accepted", user["role"], now)
+        ],
         "created_at": now,
         "updated_at": now,
     }
@@ -511,6 +574,18 @@ def list_deals(user=Depends(get_current_user), db=Depends(get_db)):
         item["ad_title"] = ad["title"] if ad else "Advertisement"
 
         item["is_sender"] = deal["sender_id"] == user["id"]
+        conversation = (
+            db.conversations.find_one({"_id": ObjectId(deal["conversation_id"])})
+            if ObjectId.is_valid(deal.get("conversation_id", ""))
+            else None
+        )
+        if conversation:
+            helper_id = conversation["helper_id"]
+            helper_profile = db.profiles.find_one({"user_id": helper_id}) or {}
+            item["helper_id"] = helper_id
+            item["helper_availability"] = helper_profile.get(
+                "availability", "unavailable"
+            )
 
         result.append(item)
 
@@ -640,6 +715,9 @@ def accept_deal(deal_id: str, user=Depends(get_current_user), db=Depends(get_db)
             "status": "awaiting_payment",
             "payment_status": "created",
             "payout_status": "not_ready",
+            "progress_history": [
+                progress_event("request_accepted", user["role"], now)
+            ],
             "created_at": now,
             "updated_at": now,
         }
@@ -804,6 +882,92 @@ def list_orders(user=Depends(get_current_user), db=Depends(get_db)):
     return result
 
 
+@router.post("/orders/{order_id}/start")
+def start_order_work(
+    order_id: str, user=Depends(get_current_user), db=Depends(get_db)
+):
+    if user["role"] != "helper":
+        raise HTTPException(status_code=403, detail="Only helpers can start work")
+
+    now = datetime.now(timezone.utc)
+    result = db.marketplace_orders.update_one(
+        {
+            "_id": order_id,
+            "helper_id": user["id"],
+            "status": "paid",
+            "payment_status": {"$in": ["captured", "paid"]},
+        },
+        {
+            "$set": {"status": "in_progress", "started_at": now, "updated_at": now},
+            "$push": {
+                "progress_history": progress_event("work_started", "helper", now)
+            },
+        },
+    )
+    if result.modified_count != 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Only a paid order that has not started can be started.",
+        )
+
+    order = db.marketplace_orders.find_one({"_id": order_id})
+    create_notification(
+        db=db,
+        user_id=order["student_id"],
+        title="Work Started",
+        message="Your helper has started work on the order.",
+        notification_type="order_started",
+        data={"order_id": order_id},
+    )
+    return order_view(order)
+
+
+@router.post("/orders/{order_id}/progress")
+def add_order_progress(
+    order_id: str,
+    payload: OrderProgressCreate,
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    if user["role"] != "helper":
+        raise HTTPException(
+            status_code=403, detail="Only helpers can post progress updates"
+        )
+
+    now = datetime.now(timezone.utc)
+    result = db.marketplace_orders.update_one(
+        {
+            "_id": order_id,
+            "helper_id": user["id"],
+            "status": "in_progress",
+            "payment_status": {"$in": ["captured", "paid"]},
+        },
+        {
+            "$set": {"last_progress_at": now, "updated_at": now},
+            "$push": {
+                "progress_history": progress_event(
+                    "progress_update", "helper", now, payload.note
+                )
+            },
+        },
+    )
+    if result.modified_count != 1:
+        raise HTTPException(
+            status_code=409, detail="Progress can only be updated on started orders."
+        )
+
+    order = db.marketplace_orders.find_one({"_id": order_id})
+    create_notification(
+        db=db,
+        user_id=order["student_id"],
+        title="Order Progress Updated",
+        message="Your helper posted a progress update.",
+        notification_type="order_progress",
+        data={"order_id": order_id},
+    )
+    return order_view(order)
+
+
 # =========================================
 # HELPER SUBMITS COMPLETED ASSIGNMENT
 # =========================================
@@ -845,7 +1009,10 @@ def mark_delivered(
                 "delivery_attachment": delivery_attachment,
                 "delivered_at": now,
                 "updated_at": now,
-            }
+            },
+            "$push": {
+                "progress_history": progress_event("work_submitted", "helper", now)
+            },
         },
     )
 
@@ -990,6 +1157,7 @@ def confirm_completion(
         if not is_mock_payment:
             get_provider().release_transfer(transfer_id)
 
+        completed_at = datetime.now(timezone.utc)
         db.marketplace_orders.update_one(
             {
                 "_id": order_id,
@@ -1001,10 +1169,20 @@ def confirm_completion(
                     "status": "completed",
                     "payout_status": "released",
                     "provider_transfer_id": transfer_id,
-                    "completed_at": datetime.now(timezone.utc),
-                    "updated_at": datetime.now(timezone.utc),
+                    "completed_at": completed_at,
+                    "updated_at": completed_at,
                 },
                 "$unset": {"payout_release_started_at": ""},
+                "$push": {
+                    "progress_history": {
+                        "$each": [
+                            progress_event(
+                                "student_confirmed", "student", completed_at
+                            ),
+                            progress_event("completed", "system", completed_at),
+                        ]
+                    }
+                },
             },
         )
 

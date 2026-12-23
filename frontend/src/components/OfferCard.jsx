@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { money } from "./AdCard";
 export default function OfferCard({
   deal,
@@ -25,6 +26,19 @@ export default function OfferCard({
       <p className="muted">
         {deal.is_sender ? "Sent by you" : "Received by you"}
       </p>
+      {currentUser?.role === "student" && deal.helper_id && (
+        <div className="helper-offer-profile">
+          <p>
+            <strong>Availability:</strong>{" "}
+            {deal.helper_availability === "available_now"
+              ? "Available now"
+              : deal.helper_availability === "available_this_week"
+                ? "Available this week"
+                : "Currently unavailable"}
+          </p>
+          <Link to={`/helpers/${deal.helper_id}`}>View helper profile</Link>
+        </div>
+      )}
       {deal.status === "payment_pending" && (
         <p className="muted">
           {currentUser?.role === "student"

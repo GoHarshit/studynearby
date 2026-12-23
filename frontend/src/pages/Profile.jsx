@@ -5,6 +5,9 @@ export default function Profile({ user, onLogout }) {
   const [profile, setProfile] = useState({
       bio: "",
       skills: "",
+      experience: "",
+      availability: "unavailable",
+      portfolio: [],
       hourly_rate: "",
       rating_average: null,
       rating_count: 0,
@@ -28,6 +31,9 @@ export default function Profile({ user, onLogout }) {
         setProfile({
           bio: data.bio || "",
           skills: data.skills || "",
+          experience: data.experience || "",
+          availability: data.availability || "unavailable",
+          portfolio: data.portfolio || [],
           hourly_rate: data.hourly_rate ?? "",
           rating_average: data.rating_average ?? null,
           rating_count: data.rating_count || 0,
@@ -54,6 +60,11 @@ export default function Profile({ user, onLogout }) {
       const payload = {
         bio: profile.bio || null,
         skills: user.role === "helper" ? profile.skills || null : null,
+        experience:
+          user.role === "helper" ? profile.experience || null : null,
+        availability:
+          user.role === "helper" ? profile.availability : null,
+        portfolio: user.role === "helper" ? profile.portfolio : [],
         hourly_rate:
           user.role === "helper" && profile.hourly_rate !== ""
             ? Number(profile.hourly_rate)
@@ -65,6 +76,14 @@ export default function Profile({ user, onLogout }) {
     } catch (e) {
       setError(errorMessage(e));
     }
+  }
+  function updatePortfolioItem(index, field, value) {
+    setProfile((current) => ({
+      ...current,
+      portfolio: current.portfolio.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, [field]: value } : item,
+      ),
+    }));
   }
   async function submitPayoutDetails(e) {
     e.preventDefault();
@@ -135,6 +154,112 @@ export default function Profile({ user, onLogout }) {
                 placeholder="e.g. Maths, science models, craft"
               />
             </label>
+            <label>
+              Relevant experience
+              <textarea
+                rows="3"
+                maxLength="1000"
+                value={profile.experience}
+                onChange={(e) =>
+                  setProfile({ ...profile, experience: e.target.value })
+                }
+                placeholder="Describe your experience and relevant background."
+              />
+            </label>
+            <label>
+              Availability
+              <select
+                value={profile.availability}
+                onChange={(e) =>
+                  setProfile({ ...profile, availability: e.target.value })
+                }
+              >
+                <option value="available_now">Available now</option>
+                <option value="available_this_week">Available this week</option>
+                <option value="unavailable">Currently unavailable</option>
+              </select>
+            </label>
+            <div className="portfolio-editor">
+              <div className="section-head">
+                <div>
+                  <h3>Portfolio</h3>
+                  <p className="muted">
+                    Add up to 10 public examples of relevant work.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn secondary small"
+                  disabled={profile.portfolio.length >= 10}
+                  onClick={() =>
+                    setProfile({
+                      ...profile,
+                      portfolio: [
+                        ...profile.portfolio,
+                        { title: "", url: "", description: "" },
+                      ],
+                    })
+                  }
+                >
+                  Add example
+                </button>
+              </div>
+              {profile.portfolio.map((item, index) => (
+                <fieldset className="portfolio-item" key={index}>
+                  <legend>Example {index + 1}</legend>
+                  <label>
+                    Title
+                    <input
+                      maxLength="100"
+                      value={item.title}
+                      onChange={(e) =>
+                        updatePortfolioItem(index, "title", e.target.value)
+                      }
+                    />
+                  </label>
+                  <label>
+                    Public URL
+                    <input
+                      type="url"
+                      placeholder="https://example.com/your-work"
+                      value={item.url}
+                      onChange={(e) =>
+                        updatePortfolioItem(index, "url", e.target.value)
+                      }
+                    />
+                  </label>
+                  <label>
+                    Description (optional)
+                    <textarea
+                      rows="2"
+                      maxLength="500"
+                      value={item.description || ""}
+                      onChange={(e) =>
+                        updatePortfolioItem(
+                          index,
+                          "description",
+                          e.target.value,
+                        )
+                      }
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn danger small"
+                    onClick={() =>
+                      setProfile({
+                        ...profile,
+                        portfolio: profile.portfolio.filter(
+                          (_, itemIndex) => itemIndex !== index,
+                        ),
+                      })
+                    }
+                  >
+                    Remove example
+                  </button>
+                </fieldset>
+              ))}
+            </div>
             <label>
               Hourly rate (₹)
               <input

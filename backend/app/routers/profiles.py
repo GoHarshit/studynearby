@@ -41,7 +41,11 @@ def get_my_profile(user=Depends(get_current_user), db=Depends(get_db)):
     p = db.profiles.find_one({"user_id": user["id"]})
     if not p:
         raise HTTPException(404, "Profile not found")
-    result = {k: p.get(k) for k in ("bio", "skills", "hourly_rate")}
+    result = {
+        key: p.get(key)
+        for key in ("bio", "skills", "experience", "availability", "hourly_rate")
+    }
+    result["portfolio"] = p.get("portfolio", [])
     if user["role"] == "helper":
         result.update(
             {
@@ -74,6 +78,9 @@ def get_helper_profile(helper_id: str, db=Depends(get_db)):
         "locality": helper.get("locality"),
         "bio": profile.get("bio"),
         "skills": profile.get("skills"),
+        "experience": profile.get("experience"),
+        "availability": profile.get("availability", "unavailable"),
+        "portfolio": profile.get("portfolio", []),
         "hourly_rate": profile.get("hourly_rate"),
         **helper_rating_summary(db, helper_id),
     }
@@ -85,11 +92,36 @@ def update_my_profile(
 ):
     if user["role"] != "helper" and payload.hourly_rate is not None:
         raise HTTPException(400, "Only helpers can set a rate")
+    profile = db.profiles.find_one({"user_id": user["id"]}) or {}
     values = {
         "bio": payload.bio,
         "skills": payload.skills if user["role"] == "helper" else None,
         "hourly_rate": payload.hourly_rate if user["role"] == "helper" else None,
     }
+    if user["role"] == "helper":
+        values.update(
+            {
+                "experience": (
+                    payload.experience
+                    if "experience" in payload.model_fields_set
+                    else profile.get("experience")
+                ),
+                "availability": (
+                    payload.availability
+                    if "availability" in payload.model_fields_set
+                    else profile.get("availability", "unavailable")
+                ),
+                "portfolio": (
+                    [item.model_dump(mode="json") for item in payload.portfolio]
+                    if "portfolio" in payload.model_fields_set
+                    else profile.get("portfolio", [])
+                ),
+            }
+        )
+    else:
+        values.update(
+            {"experience": None, "availability": None, "portfolio": []}
+        )
     db.profiles.update_one({"user_id": user["id"]}, {"$set": values}, upsert=True)
     if user["role"] == "helper":
         values.update(

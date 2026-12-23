@@ -47,6 +47,14 @@ export default function HelperProfile() {
           {profile.city}
           {profile.locality ? ` · ${profile.locality}` : ""}
         </p>
+        <p className="availability-status">
+          <strong>Availability:</strong>{" "}
+          {profile.availability === "available_now"
+            ? "Available now"
+            : profile.availability === "available_this_week"
+              ? "Available this week"
+              : "Currently unavailable"}
+        </p>
         {profile.rating_count ? (
           <p>
             <strong>{profile.rating_average} / 5</strong> average from{" "}
@@ -60,8 +68,30 @@ export default function HelperProfile() {
           <p>Hourly rate: ₹{profile.hourly_rate}</p>
         )}
         {profile.skills && <p>Skills: {profile.skills}</p>}
+        {profile.experience && (
+          <p>
+            <strong>Experience:</strong> {profile.experience}
+          </p>
+        )}
         {profile.bio && <p>{profile.bio}</p>}
       </section>
+      {!!profile.portfolio?.length && (
+        <section className="panel">
+          <h2>Portfolio</h2>
+          <div className="portfolio-list">
+            {profile.portfolio.map((item, index) => (
+              <article className="portfolio-card" key={`${item.url}-${index}`}>
+                <h3>
+                  <a href={item.url} target="_blank" rel="noreferrer">
+                    {item.title}
+                  </a>
+                </h3>
+                {item.description && <p>{item.description}</p>}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="panel">
         <h2>Student reviews</h2>
         {profile.reviews.length ? (

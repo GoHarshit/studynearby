@@ -133,10 +133,10 @@ The GitHub Actions workflow runs backend tests, builds the frontend, and builds 
 1. Register a student account.
 2. Register a helper account in the same city (use another browser/incognito window).
 3. Student posts an assignment request.
-4. Helper proposes a price, scope and deadline.
+4. Helper proposes a price, scope and deadline. Helpers can also publish their skills, experience, availability and public portfolio on their profile.
 5. Student accepts the deal; a full-price checkout order is created.
 6. In mock mode, use the mock payment action/endpoint to simulate captured payment.
-7. Helper uploads the completed assignment; the order moves to `submitted`.
+7. Helper marks the order started, can post progress updates, and uploads the completed assignment; the order moves to `submitted`.
 8. Student reviews the uploaded file and confirms completion; the mock provider simulates releasing the helper payout.
 9. If the student raises an assignment dispute from the order, the linked support case pauses payout until an admin resolves it.
 
@@ -158,6 +158,7 @@ The amounts are stored as 30000, 3000 and 27000 paise. Provider fees, applicable
 | POST | `/auth/login` | Login and receive JWT |
 | GET | `/auth/me` | Current account |
 | GET/PUT | `/profiles/me` | Read/update profile |
+| GET | `/profiles/helpers/{id}` | View a helper's public profile, availability, portfolio and reviews |
 | GET/POST | `/payout-onboarding` | Read helper payout status or submit details to Razorpay Route |
 | POST | `/support/tickets` | Submit a private support case; a student dispute linked to a paid deal pauses its payout |
 | GET | `/support/tickets` | List the signed-in user's support cases |
@@ -169,6 +170,8 @@ The amounts are stored as 30000, 3000 and 27000 paise. Provider fees, applicable
 | GET | `/marketplace/deals` | List current user's deals |
 | POST | `/marketplace/deals/{id}/accept` | Accept deal and create checkout |
 | GET | `/marketplace/orders` | List orders |
+| POST | `/marketplace/orders/{id}/start` | Helper marks a paid order as started |
+| POST | `/marketplace/orders/{id}/progress` | Helper shares a progress note with the student |
 | POST | `/marketplace/orders/{id}/deliver` | Helper uploads the completed assignment and marks the order submitted |
 | GET | `/marketplace/orders/{id}/delivery` | Download the private submitted assignment (order participants only) |
 | POST | `/marketplace/orders/{id}/confirm` | Student confirms and triggers payout release |
@@ -177,6 +180,8 @@ The amounts are stored as 30000, 3000 and 27000 paise. Provider fees, applicable
 | POST | `/payments/verify-checkout` | Verify Razorpay checkout signature and captured payment |
 | POST | `/payments/webhooks/razorpay` | Verify/process Razorpay webhook |
 | POST | `/payments/mock/complete/{id}` | Simulate payment in mock mode only |
+
+Helper profiles support skills, experience, one of three availability states (`available_now`, `available_this_week`, `unavailable`), and up to 10 public portfolio links. Order history records acceptance, payment, work start, progress notes, submission, student confirmation and completion. Disputes remain a separate support status.
 
 ## MongoDB collections
 
