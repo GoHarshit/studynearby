@@ -13,6 +13,10 @@ React + Vite frontend matched to the supplied FastAPI/MongoDB backend.
 
 Build check: `npm run build`.
 
+## Deploy to Vercel
+
+Set `frontend` as the Vercel project root so it applies `vercel.json` and serves the React app for client-side routes such as `/helpers/{id}`. Configure `VITE_API_URL` to the deployed backend URL.
+
 ## Implemented backend routes
 
 - Auth: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import api from "./api";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -18,6 +18,7 @@ import Support from "./pages/Support";
 import AdminPortal from "./pages/AdminPortal";
 
 export default function App() {
+  const navigate = useNavigate();
   const [user, setUser] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("studynearby_user") || "null");
@@ -92,6 +93,8 @@ export default function App() {
     localStorage.removeItem("studynearby_token");
     localStorage.removeItem("studynearby_user");
     setUser(null);
+    setUnreadMessageCount(0);
+    navigate("/", { replace: true });
   }
   if (checking) return <div className="loading">Loading StudyNearby…</div>;
 
