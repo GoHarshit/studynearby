@@ -693,11 +693,11 @@ class PayoutTests(unittest.TestCase):
             require_conversation_helper_active(conversation, FakeDatabase())
             marketplace.require_helper_payout_onboarding(helper, FakeDatabase())
 
-    def test_ten_percent_commission_and_held_helper_transfer(self):
-        with patch("app.services.commerce.settings.commission_rate_percent", 10):
+    def test_two_percent_commission_and_held_helper_transfer(self):
+        with patch("app.services.commerce.settings.commission_rate_percent", 2):
             amounts = calculate_order_amounts(10_000)
-        self.assertEqual(amounts["commission_paise"], 1_000)
-        self.assertEqual(amounts["helper_payout_paise"], 9_000)
+        self.assertEqual(amounts["commission_paise"], 200)
+        self.assertEqual(amounts["helper_payout_paise"], 9_800)
 
         provider = RazorpayProvider.__new__(RazorpayProvider)
         provider.client = Mock()
@@ -710,7 +710,7 @@ class PayoutTests(unittest.TestCase):
 
         self.assertEqual(transfer["id"], "trf_test")
         request = provider.client.payment.transfer.call_args.args[1]["transfers"][0]
-        self.assertEqual(request["amount"], 9_000)
+        self.assertEqual(request["amount"], 9_800)
         self.assertTrue(request["on_hold"])
         self.assertEqual(request["notes"]["order_id"], "order_test")
 
@@ -726,19 +726,20 @@ class PayoutTests(unittest.TestCase):
             }
         )
 
-        order = record_payment_captured(
-            db,
-            "order-1",
-            "payment-1",
-            "provider-order-1",
-            "mock",
-        )
+        with patch.object(commerce.settings, "commission_rate_percent", 2):
+            order = record_payment_captured(
+                db,
+                "order-1",
+                "payment-1",
+                "provider-order-1",
+                "mock",
+            )
 
         self.assertEqual(order["status"], "paid")
         self.assertEqual(order["payment_status"], "captured")
         self.assertEqual(order["payout_status"], "held")
-        self.assertEqual(order["commission_paise"], 3_000)
-        self.assertEqual(order["helper_payout_paise"], 27_000)
+        self.assertEqual(order["commission_paise"], 600)
+        self.assertEqual(order["helper_payout_paise"], 29_400)
         self.assertEqual(
             order["progress_history"][-1]["stage"], "payment_received"
         )
@@ -1115,6 +1116,27 @@ class PayoutTests(unittest.TestCase):
             db.support_tickets.find_one({"_id": ObjectId(ticket["id"])})["status"],
             "resolved",
         )
+
+    def test_site_change_suggestion_is_saved_as_support_case_without_deal(self):
+        db = FakeDatabase()
+        requester = {
+            "id": "student-1",
+            "role": "student",
+            "full_name": "Test Student",
+        }
+        payload = SupportTicketCreate(
+            category="feature_request",
+            subject="Add request progress filters",
+            description="Please let students filter requests by their current progress.",
+        )
+
+        with patch.object(support, "send_support_email", return_value="sent") as send:
+            ticket = support.create_support_ticket(payload, requester, db)
+
+        self.assertEqual(ticket["category"], "feature_request")
+        self.assertIsNone(ticket["deal_id"])
+        self.assertEqual(ticket["status"], "open")
+        self.assertIn("Category: feature_request", send.call_args.args[2])
 
     def test_payout_form_normalizes_identifiers_and_requires_consent(self):
         payload = PayoutOnboardingRequest(

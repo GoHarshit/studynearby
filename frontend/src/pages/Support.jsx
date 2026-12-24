@@ -131,13 +131,13 @@ export default function Support() {
       <span className="eyebrow">STUDYNEARBY SUPPORT</span>
       <h1>How can we help?</h1>
       <p className="muted">
-        Report a deal, payment, account, or safety concern. You can track your
-        submitted requests below.
+        Report an issue or suggest a change to StudyNearby. You can track your
+        support cases and continue the conversation below.
       </p>
 
       <form className="panel form" onSubmit={submit}>
         <label>
-          Concern type
+          Request type
           <select
             name="category"
             value={form.category}
@@ -149,6 +149,7 @@ export default function Support() {
             <option value="dispute">Assignment dispute (pause payout)</option>
             <option value="account">Account issue</option>
             <option value="safety">Safety concern</option>
+            <option value="feature_request">Suggest a site change</option>
             <option value="other">Other</option>
           </select>
         </label>
@@ -176,7 +177,9 @@ export default function Support() {
         )}
 
         <label>
-          Subject
+          {form.category === "feature_request"
+            ? "Change title"
+            : "Subject"}
           <input
             name="subject"
             minLength="5"
@@ -184,12 +187,18 @@ export default function Support() {
             required
             value={form.subject}
             onChange={updateForm}
-            placeholder="Briefly describe the issue"
+            placeholder={
+              form.category === "feature_request"
+                ? "What would you like us to improve?"
+                : "Briefly describe the issue"
+            }
           />
         </label>
 
         <label>
-          Details
+          {form.category === "feature_request"
+            ? "Describe the change"
+            : "Details"}
           <textarea
             name="description"
             minLength="10"
@@ -198,14 +207,22 @@ export default function Support() {
             required
             value={form.description}
             onChange={updateForm}
-            placeholder="Tell us what happened and what help you need."
+            placeholder={
+              form.category === "feature_request"
+                ? "Tell us what you need, how it would help, and where you expected to find it."
+                : "Tell us what happened and what help you need."
+            }
           />
         </label>
 
         {error && <p className="error">{error}</p>}
         {notice && <p className="success">{notice}</p>}
         <button className="btn" disabled={busy}>
-          {busy ? "Submitting…" : "Submit concern"}
+          {busy
+            ? "Submitting…"
+            : form.category === "feature_request"
+              ? "Submit suggestion"
+              : "Submit request"}
         </button>
       </form>
 

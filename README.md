@@ -1,6 +1,6 @@
 # StudyNearby — Phase 2 (MongoDB)
 
-A multi-city assignment-help marketplace starter built with React + Vite, FastAPI and MongoDB. It includes student/helper accounts, profiles, assignment requests, helper deal proposals, upfront checkout, a server-calculated 10% commission, order delivery/confirmation and a payment-provider adapter.
+A multi-city assignment-help marketplace starter built with React + Vite, FastAPI and MongoDB. It includes student/helper accounts, profiles, assignment requests, helper deal proposals, upfront checkout, a server-calculated 2% commission, order delivery/confirmation and a payment-provider adapter.
 
 ## Stack
 - React + Vite
@@ -11,8 +11,8 @@ A multi-city assignment-help marketplace starter built with React + Vite, FastAP
 
 ## Final business rules
 - Student pays 100% of the accepted deal price upfront.
-- StudyNearby deducts 10% from the helper's agreed price; it is not added to the student's bill.
-- Helper's 90% share becomes payable after student confirmation, subject to provider settlement rules.
+- StudyNearby deducts 2% from the helper's agreed price; it is not added to the student's bill.
+- Helper's 98% share becomes payable after student confirmation, subject to provider settlement rules.
 - All money is stored as integer paise.
 - Never collect or hold marketplace money in an ordinary StudyNearby bank account and call it escrow.
 
@@ -53,7 +53,7 @@ MONGODB_DATABASE=studynearby
 SECRET_KEY=replace-this-with-a-long-random-secret
 ACCESS_TOKEN_EXPIRE_MINUTES=60
 FRONTEND_ORIGINS=http://localhost:5173
-COMMISSION_RATE_PERCENT=10
+COMMISSION_RATE_PERCENT=2
 PAYMENT_PROVIDER=mock
 SUPPORT_ADMIN_EMAILS=admin@example.com
 SUPPORT_SMTP_HOST=
@@ -64,10 +64,12 @@ SUPPORT_SMTP_FROM=
 SUPPORT_SMTP_USE_TLS=true
 ```
 
+`COMMISSION_RATE_PERCENT=2` applies to newly accepted orders. Existing orders retain their recorded commission and payout amounts. If `COMMISSION_RATE_PERCENT` is already set in a local or deployment environment, update that value to `2` and restart/redeploy the backend.
+
 For Atlas, use your Atlas connection URI as `MONGODB_URI`. Keep `PAYMENT_PROVIDER=mock` for local payments. To test Razorpay Checkout and see sandbox payments in the Razorpay dashboard, set `PAYMENT_PROVIDER=razorpay` and configure an `rzp_test_` key ID and its secret only in the backend `.env` or deployment secret manager. Helpers can chat and send test offers in this mode without Route onboarding; captured payments are recorded, but helper payout remains unavailable until Route is activated. Razorpay test payments do not move real money. Live payments and payouts require live credentials and Route approval.
 Set `SUPPORT_ADMIN_EMAILS` to the comma-separated email addresses of your admin team. Each admin must first create a normal StudyNearby account with an allowlisted address. From the `backend` directory, grant access explicitly with `python -m app.support_admin_cli promote admin@example.com`. The account will then see the separate **Admin portal** link after signing in. Revoke access with `python -m app.support_admin_cli revoke admin@example.com`. Both the server-side email allowlist and the database grant are required; never grant admin access from a client-side role or user-editable profile field.
 
-The admin portal has a case-by-case support inbox with private replies and status tracking, searchable student/helper accounts with profile editing and suspend/reactivate controls, and a searchable read-only advertisement list. Account anonymization disables login, removes profile details, pauses open ads, and retains orders/payment history; it is blocked while the account has an active order. Support conversations remain in the case and are separate from regular Messages.
+The admin portal has a case-by-case support inbox with private replies and status tracking, including user-submitted site change suggestions; searchable student/helper accounts with profile editing and suspend/reactivate controls; and a searchable read-only advertisement list. Account anonymization disables login, removes profile details, pauses open ads, and retains orders/payment history; it is blocked while the account has an active order. Support conversations remain in the case and are separate from regular Messages.
 
 Configure the `SUPPORT_SMTP_*` values for support notifications and registration email OTPs. SMTP credentials belong only in the backend `.env` or deployment secret manager. Registration fails closed when email delivery is unavailable; support tickets remain available in the admin portal. Registration codes expire after 10 minutes, allow at most five attempts, and can be requested once per minute (five requests per hour).
 
@@ -142,10 +144,10 @@ The GitHub Actions workflow runs backend tests, builds the frontend, and builds 
 
 Example for a ₹300 deal:
 - Student pays: ₹300
-- Platform commission (10%): ₹30
-- Helper share (90%): ₹270
+- Platform commission (2%): ₹6
+- Helper share (98%): ₹294
 
-The amounts are stored as 30000, 3000 and 27000 paise. Provider fees, applicable taxes, refunds and chargebacks are accounted for separately and are not included in this illustration.
+The amounts are stored as 30000, 600 and 29400 paise. Provider fees, applicable taxes, refunds and chargebacks are accounted for separately and are not included in this illustration.
 
 ## API endpoints
 
@@ -160,7 +162,7 @@ The amounts are stored as 30000, 3000 and 27000 paise. Provider fees, applicable
 | GET/PUT | `/profiles/me` | Read/update profile |
 | GET | `/profiles/helpers/{id}` | View a helper's public profile, availability, portfolio and reviews |
 | GET/POST | `/payout-onboarding` | Read helper payout status or submit details to Razorpay Route |
-| POST | `/support/tickets` | Submit a private support case; a student dispute linked to a paid deal pauses its payout |
+| POST | `/support/tickets` | Submit a private support case, including a site change suggestion; a student dispute linked to a paid deal pauses its payout |
 | GET | `/support/tickets` | List the signed-in user's support cases |
 | GET | `/support/tickets/{id}` | View one of the signed-in user's support cases |
 | POST | `/support/tickets/{id}/messages` | Add a private reply to that case |
@@ -183,6 +185,8 @@ The amounts are stored as 30000, 3000 and 27000 paise. Provider fees, applicable
 
 Helper profiles support skills, experience, one of three availability states (`available_now`, `available_this_week`, `unavailable`), and up to 10 public portfolio links. Order history records acceptance, payment, work start, progress notes, submission, student confirmation and completion. Disputes remain a separate support status.
 
+Users can choose **Suggest a site change** in Support, describe the requested improvement, and track/reply to the case there. Suggestions are emailed to the configured support team and appear in the admin portal support inbox.
+
 ## MongoDB collections
 
 - `users`, `profiles`
@@ -194,10 +198,10 @@ Unique indexes protect email, one order per deal, provider IDs, linked accounts,
 
 ## Razorpay Route — only after written approval
 
-1. Apply for the payment gateway and specifically marketplace/Route linked-account capability. Explain the exact StudyNearby flow: helpers provide services to students, platform commission is 10%, student pays upfront, and helper transfer is held until student confirmation. Obtain written provider approval for this business model and transfer timing. Start with Razorpay test credentials and switch to live credentials only after approval and end-to-end testing.
+1. Apply for the payment gateway and specifically marketplace/Route linked-account capability. Explain the exact StudyNearby flow: helpers provide services to students, platform commission is 2%, student pays upfront, and helper transfer is held until student confirmation. Obtain written provider approval for this business model and transfer timing. Start with Razorpay test credentials and switch to live credentials only after approval and end-to-end testing.
 2. Complete merchant KYC and obtain Route approval. Helpers submit PAN and bank details from their profile; the backend forwards those details to Razorpay's Route linked-account API and stores only the linked-account ID and verification statuses. Details are not stored in StudyNearby. Once Razorpay accepts the linked-account submission, helpers can chat with students while verification is pending. Offers stay blocked until Razorpay reports both Route activation and settlement-account verification. Helpers can browse assignments and their uploaded files before onboarding.
 3. Configure server-side environment variables: `PAYMENT_PROVIDER=razorpay`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`. Never expose secrets in React or commit `.env`.
-4. Configure the webhook URL `/payments/webhooks/razorpay`, subscribe to `payment.captured`, and use the provider webhook signing secret. After capture, the app creates a helper transfer with `on_hold=true` for 90% of the order amount; the platform's 10% remains in the platform account. The held transfer is released only after the student confirms completion. Test payment capture, held transfer, release, refunds, reversals, chargebacks and reconciliation in test mode.
+4. Configure the webhook URL `/payments/webhooks/razorpay`, subscribe to `payment.captured`, and use the provider webhook signing secret. After capture, the app creates a helper transfer with `on_hold=true` for 98% of the order amount; the platform's 2% remains in the platform account. The held transfer is released only after the student confirms completion. Test payment capture, held transfer, release, refunds, reversals, chargebacks and reconciliation in test mode.
 5. Provider transfer hold is a settlement timing control, not statutory escrow, not a guarantee of instant payout, and not a guarantee of ring-fenced funds. Provider eligibility and settlement rules control actual payouts.
 
 ## India compliance and launch checklist (get CA/legal advice)

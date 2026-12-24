@@ -19,6 +19,12 @@ function displayDate(value) {
   return value ? new Date(value).toLocaleString() : "";
 }
 
+function displayCategory(category) {
+  return category === "feature_request"
+    ? "Site change suggestion"
+    : category.replaceAll("_", " ");
+}
+
 function Pagination({ page, total, onChange }) {
   const pages = Math.max(1, Math.ceil(total / 50));
   if (pages < 2) return null;
@@ -307,7 +313,8 @@ export default function AdminPortal() {
                     </span>
                     <strong>{ticket.subject}</strong>
                     <span className="muted">
-                      {ticket.requester?.name} · {ticket.category}
+                      {ticket.requester?.name} ·{" "}
+                      {displayCategory(ticket.category)}
                     </span>
                   </button>
                 ))
@@ -317,7 +324,9 @@ export default function AdminPortal() {
             {selectedTicket ? (
               <article className="card admin-case">
                 <div className="card-top">
-                  <span className="pill">{selectedTicket.category}</span>
+                  <span className="pill">
+                    {displayCategory(selectedTicket.category)}
+                  </span>
                   <small>Case {selectedTicket.id}</small>
                 </div>
                 <h2>{selectedTicket.subject}</h2>

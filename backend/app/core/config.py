@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     # MARKETPLACE CONFIGURATION
     # ---------------------------------
 
-    commission_rate_percent: int = Field(default=10, ge=0, le=100)
+    commission_rate_percent: int = Field(default=2, ge=0, le=100)
 
     # ---------------------------------
     # SUPPORT ADMIN / EMAIL CONFIGURATION

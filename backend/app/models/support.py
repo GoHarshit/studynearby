@@ -3,7 +3,15 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 
-SupportCategory = Literal["deal", "payment", "dispute", "account", "safety", "other"]
+SupportCategory = Literal[
+    "deal",
+    "payment",
+    "dispute",
+    "account",
+    "safety",
+    "feature_request",
+    "other",
+]
 
 
 class SupportTicketCreate(BaseModel):
